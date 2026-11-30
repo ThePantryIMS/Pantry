@@ -9,6 +9,7 @@ supabase/migrations/0001_pantry_schema.sql     the 7 ERD tables
 supabase/migrations/0002_pantry_processes.sql  the 6 DFD processes (functions, trigger, views) + access rules
 supabase/seed.sql                              The Office's menu, recipes, sauces and 72 US Foods SKUs (GENERATED)
 supabase/apply_mapping_suggestions.sql         run AFTER you review the sheet: confirms the 31 SKUs I could convert (GENERATED)
+supabase/migrations/0003_discard_unmatched_skus.sql  run LAST: deletes every unmatched SKU and stops new ones being saved
 data/us_foods_mapping_review.xlsx              the sheet to review and fill in
 data/us_foods_item_mapping.csv                 same data, plain CSV
 data/notes_not_in_database.csv                 estimates and notes the ERD has no column for
@@ -32,7 +33,7 @@ archive/v1-multitenant/                        the first, multi-business build, 
 | 4 Maintain Master Data | table edits (managers) + `confirm_sku`, `set_user` (admins) |
 | 5 Monitor Stock and Report | `v_low_stock`, `v_reorder_suggestions`, `v_unmatched_items`, `v_negative_stock`, `v_waste_log`, `v_count_variance` |
 | 6 Reconciliation | trigger `stock_transaction_apply` (applies each new transaction to `quantity_on_hand`) + `reconcile_stock()` |
-| Unmatched Item Notice | returned by `record_sales` (unknown Toast names) and `record_delivery`; SKUs also wait in `v_unmatched_items` |
+| Unmatched Item Notice | returned by `record_sales` (unknown Toast names) and `record_delivery` (SKUs with no match). Unmatched SKUs are not stored, so `v_unmatched_items` stays empty |
 | Updated Stock Levels | returned by `record_waste`, `record_prep`, `record_counts` |
 | Account Status | `user_account.is_active` |
 
@@ -64,7 +65,8 @@ The shrinkage and maintenance concerns are still covered with what the ERD has: 
    ```sql
    update public.user_account set role = 'admin', is_active = true where email = 'you@example.com';
    ```
-4. Review `data/us_foods_mapping_review.xlsx`, then run `apply_mapping_suggestions.sql` (edit out any line you disagreed with). Confirm the amber ones later with `confirm_sku('4332003', <item_id>, 800)`.
+4. Review `data/us_foods_mapping_review.xlsx`, then run `apply_mapping_suggestions.sql` (edit out any line you disagreed with).
+   Then run `0003_discard_unmatched_skus.sql`: it **deletes every SKU that is still unmatched** (the 41 left after step 4). Add each one back, once you have measured it, in the app (US Foods SKUs > + Add SKU) or with `confirm_sku('4332003', <item_id>, 800, <price>, 'US Foods', '<pack>')`.
 5. Do an **opening count** with `record_counts`. Stock starts at zero on purpose.
 6. Set `par_level` and `reorder_quantity` on items you reorder.
 
@@ -72,6 +74,7 @@ The shrinkage and maintenance concerns are still covered with what the ERD has: 
 
 - Stock changes only through `stock_transaction`. `quantity_on_hand` cannot be typed in, not even by a manager; mistakes are fixed with `reverse_import(source_file)` or a new count, never an edit or delete.
 - Every import needs a `source_file` name. Importing the same name twice does nothing. To retry lines that were unmatched, import just those lines under a **new** name.
+- Unmatched SKUs are deleted, never stored: a delivery reports them once and drops them. `confirm_sku` creates a SKU already matched.
 - A SKU moves stock only once it has an item and a conversion. Catch-weight meats are entered as **shipped pounds** (`units_per_pack` = ounces per lb).
 - Stock may go negative on purpose. A negative number means recipes, deliveries and counts disagree: see `v_negative_stock`.
 - Roles: **staff** log waste, prep and counts. **managers** import sales/deliveries, edit master data, confirm SKUs. **admins** do all that plus manage accounts (`set_user`); there is always at least one active admin.
@@ -80,7 +83,7 @@ The shrinkage and maintenance concerns are still covered with what the ERD has: 
 
 | When | Who | What |
 |---|---|---|
-| After each delivery (Mon/Thu) | manager | `record_delivery`, then look at `v_unmatched_items` |
+| After each delivery (Mon/Thu) | manager | `record_delivery`; add any SKU it lists as unmatched (they are not saved), then import those lines again under a new name |
 | Daily/weekly | manager | `record_sales` from the Toast export; fix any unmatched names (set `recipe.toast_menu_item`) |
 | Weekly | staff | `record_counts` on proteins, cheese, bread; manager checks `v_count_variance` |
 | Any time | manager | `select * from reconcile_stock()` (empty = healthy), `v_low_stock`, `v_reorder_suggestions` |

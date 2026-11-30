@@ -72,9 +72,9 @@
   @media (max-width:640px){ .rail{padding:14px 16px;} .tabs{padding-inline:16px;} main{padding-inline:12px;} .card{padding:14px;} }
 
   /* ---- built-in assistant (managers only) ---- */
-  .bot-fab{position:fixed;right:18px;bottom:18px;width:56px;height:56px;border-radius:50%;border:none;background:var(--rail);color:#fff;cursor:pointer;box-shadow:0 6px 18px rgba(0,0,0,.25);display:flex;align-items:center;justify-content:center;z-index:45;}
+  .bot-fab{position:fixed;left:18px;bottom:18px;width:56px;height:56px;border-radius:50%;border:none;background:var(--rail);color:#fff;cursor:pointer;box-shadow:0 6px 18px rgba(0,0,0,.25);display:flex;align-items:center;justify-content:center;z-index:45;}
   .bot-fab:hover{background:var(--rail2);}
-  .bot-panel{position:fixed;right:18px;bottom:84px;width:400px;max-width:calc(100% - 36px);height:min(600px,calc(100vh - 110px));background:var(--raised);border:1px solid var(--line);border-radius:14px;box-shadow:0 12px 32px rgba(0,0,0,.22);display:flex;flex-direction:column;z-index:45;overflow:hidden;}
+  .bot-panel{position:fixed;left:18px;bottom:84px;width:400px;max-width:calc(100% - 36px);height:min(600px,calc(100vh - 110px));background:var(--raised);border:1px solid var(--line);border-radius:14px;box-shadow:0 12px 32px rgba(0,0,0,.22);display:flex;flex-direction:column;z-index:45;overflow:hidden;}
   .bot-head{background:var(--rail);color:#EFEDE4;padding:12px 14px;display:flex;align-items:center;justify-content:space-between;gap:8px;}
   .bot-head b{font-family:'Archivo Black',Impact,sans-serif;font-weight:400;font-size:13px;letter-spacing:.06em;text-transform:uppercase;}
   .bot-head button{background:transparent;border:none;color:#EFEDE4;font-size:20px;line-height:1;cursor:pointer;padding:2px 6px;}
@@ -96,7 +96,13 @@
   .bot-card .field{margin-top:6px;} .bot-card select,.bot-card input{width:100%;padding:6px 8px;font-size:13px;}
   .bot-why{font-size:12px;color:var(--soft);margin-top:6px;}
   .bot-why.check{color:#8A5710;}
-  @media (max-width:640px){ .bot-panel{right:8px;left:8px;width:auto;max-width:none;bottom:80px;height:calc(100vh - 100px);} .bot-fab{right:12px;bottom:12px;} }
+  @media (max-width:640px){ .bot-panel{right:8px;left:8px;width:auto;max-width:none;bottom:80px;height:calc(100vh - 100px);} .bot-fab{left:12px;bottom:12px;} }
+
+  /* ---- Easy button (dashboard): sized by script to cover ~15% of the viewport area ---- */
+  .easy-btn{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;width:100%;min-height:96px;margin:0 0 14px;padding:12px 16px;border:none;border-radius:var(--r);background:var(--sage);color:#fff;cursor:pointer;text-align:center;box-shadow:0 6px 18px rgba(0,0,0,.18);transition:transform .06s ease, background .15s ease;}
+  .easy-btn:hover{background:#4E6F51;} .easy-btn:active{transform:scale(.99);}
+  .easy-btn .easy-title{font-family:'Archivo Black',Impact,sans-serif;font-size:clamp(22px,4vw,40px);letter-spacing:.06em;text-transform:uppercase;line-height:1.1;}
+  .easy-btn .easy-sub{font-size:clamp(12px,1.6vw,16px);opacity:.9;}
 </style>
 </head>
 <body>
@@ -282,6 +288,7 @@ async function viewDashboard(){
   const total = reorder.reduce((s, r) => s + (Number(r.est_cost) || 0), 0);
   const nonzero = items.filter(i => i.is_active && Number(i.quantity_on_hand) !== 0).length;
   v.innerHTML =
+    (has('manager') ? '<button type="button" class="easy-btn" id="easyBtn" aria-label="Easy button: go to the Import screen"><span class="easy-title">Easy button</span><span class="easy-sub">Import sales and deliveries</span></button>' : '') +
     (nonzero === 0 ? '<div class="note warn">Every item is at 0. Stock only becomes real after an opening count: go to <b>Log</b> and do a count first. Alerts also stay quiet until par levels are set (Inventory tab).</div>' : '') +
     '<div class="grid">' +
       '<div class="tile ' + (low.length ? 'warn' : '') + '"><div class="n">' + low.length + '</div><div class="l">Low stock items</div></div>' +
@@ -299,7 +306,20 @@ async function viewDashboard(){
       table(['SKU', 'Pack', {t:'Last cost', n:1}], unm.slice(0, 12).map(r => '<tr><td class="mono">' + esc(r.supplier_sku_code) + '</td><td>' + esc(r.pack_description || '') + '</td><td class="tn">' + money(r.last_unit_cost) + '</td></tr>')) +
       (unm.length > 12 ? '<p class="muted">and ' + (unm.length - 12) + ' more</p>' : '') + '</div>' : '') +
     (drift && drift.length ? '<div class="note bad">Ledger drift detected on ' + drift.length + ' item(s): the stored stock number does not equal the sum of its transactions. Tell your admin.</div>' : '');
+  const easy = $('#easyBtn');
+  if (easy) {
+    easy.onclick = () => { currentTab = 'import'; renderShell(); };
+    sizeEasyBtn();
+  }
 }
+
+/* Make the Easy button cover 15% of the viewport area: height = 0.15 * viewport area / button width. */
+function sizeEasyBtn(){
+  const b = $('#easyBtn'); if (!b) return;
+  const w = b.getBoundingClientRect().width || 1;
+  b.style.height = Math.max(96, Math.round(0.15 * window.innerWidth * window.innerHeight / w)) + 'px';
+}
+window.addEventListener('resize', sizeEasyBtn);
 
 /* ------------------------------------------------------------------ inventory */
 let invFilter = {q:'', cat:'all', low:false};
@@ -539,7 +559,7 @@ function deliveryPreview(state){
     const status = l => { const s = byCode[l.sku]; return !s ? 'new' : (s.item_id ? 'ok' : 'unmatched'); };
     const nNew = lines.filter(l => status(l) === 'new').length, nUn = lines.filter(l => status(l) === 'unmatched').length;
     $('#dRes').innerHTML =
-      '<div class="note ' + (nNew + nUn ? 'warn' : 'ok') + '">' + lines.length + ' SKU(s). ' + (nNew + nUn ? (nNew + nUn) + ' are not matched to an item yet and will move no stock until a manager matches them in the SKUs tab.' : 'All matched.') + '</div>' +
+      '<div class="note ' + (nNew + nUn ? 'warn' : 'ok') + '">' + lines.length + ' SKU(s). ' + (nNew + nUn ? (nNew + nUn) + ' are not matched to an item. They will add no stock and will not be saved (unmatched SKUs are deleted).' : 'All matched.') + '</div>' +
       table(['SKU', {t:'Qty', n:1}, {t:'Unit price', n:1}, 'Item'], lines.slice(0, 50).map(l => { const s = byCode[l.sku], st = status(l);
         return '<tr><td class="mono">' + esc(l.sku) + '</td><td class="tn">' + fmt(l.qty) + '</td><td class="tn">' + money(l.unit_cost) + '</td><td>' + (st === 'ok' ? '<span class="pill ok">' + esc((itemById[s.item_id] || {}).item_name || 'matched') + '</span>' : (st === 'new' ? '<span class="pill low">new SKU</span>' : '<span class="pill low">unmatched</span>')) + '</td></tr>'; })) +
       '<div class="toolbar" style="margin-top:12px"><button class="btn" id="dGo"' + (lines.length ? '' : ' disabled') + '>Import and add stock</button></div><div id="dDone"></div>';
@@ -551,7 +571,7 @@ function deliveryPreview(state){
         const r = await q(sb.rpc('record_delivery', {p_source_file: nm, p_lines: lines}));
         if (r.status === 'already_applied') $('#dDone').innerHTML = '<div class="note warn">"' + esc(nm) + '" was already imported. Nothing changed.</div>';
         else $('#dDone').innerHTML = '<div class="note ok">Added stock for ' + r.transactions + ' SKU(s).</div>' +
-          ((r.unmatched || []).length ? '<div class="note warn">These SKUs are not matched yet and added nothing: <b>' + r.unmatched.map(esc).join(', ') + '</b>. Match them in the US Foods SKUs tab, then import them again under a new name.</div>' : '');
+          ((r.unmatched || []).length ? '<div class="note warn">These SKUs are not matched, added nothing and were not saved: <b>' + r.unmatched.map(esc).join(', ') + '</b>. Add each one in the US Foods SKUs tab (+ Add SKU), then import just those lines again under a new name.</div>' : '');
         await loadRefs(); skuRows = await q(sb.from('supplier_sku').select('*').order('supplier_sku_code'));
       } catch (e) { toast(errText(e), true); $('#dGo').disabled = false; }
     };
@@ -561,12 +581,12 @@ function deliveryPreview(state){
 }
 
 /* ------------------------------------------------------------------ SKUs */
-let skuFilter = 'unmatched';
+let skuFilter = 'matched';
 async function viewSkus(){
   skuRows = await q(sb.from('supplier_sku').select('*').order('supplier_sku_code'));
   $('#view').innerHTML =
-    '<div class="note">A delivery line only adds stock once its SKU is matched to an item with a conversion: <b>how many of the item\'s unit are in one pack</b>. For catch-weight meats (priced per lb), enter item units <b>per pound</b> (for ounces, 16) and enter shipped pounds on delivery.</div>' +
-    '<div class="toolbar"><select id="kF"><option value="unmatched">Unmatched</option><option value="matched">Matched</option><option value="all">All</option></select><input id="kQ" class="grow" placeholder="Search SKU or description..."></div><div class="card" id="kT"></div>';
+    '<div class="note">A delivery line only adds stock once its SKU is matched to an item with a conversion: <b>how many of the item\'s unit are in one pack</b>. For catch-weight meats (priced per lb), enter item units <b>per pound</b> (for ounces, 16) and enter shipped pounds on delivery. SKUs that are not matched are not saved: add a SKU here once you know its item and conversion.</div>' +
+    '<div class="toolbar"><select id="kF"><option value="matched">Matched</option><option value="unmatched">Unmatched (any left from before)</option><option value="all">All</option></select><input id="kQ" class="grow" placeholder="Search SKU or description..."><button class="btn" id="kNew">+ Add SKU</button></div><div class="card" id="kT"></div>';
   $('#kF').value = skuFilter;
   const draw = () => {
     const s = $('#kQ').value.trim().toLowerCase();
@@ -584,6 +604,24 @@ async function viewSkus(){
       try { await q(sb.rpc('confirm_sku', {p_sku_code: code, p_item_id: item, p_units_per_pack: units, p_last_unit_cost: cost})); toast('Matched ' + code + '.');
         skuRows = await q(sb.from('supplier_sku').select('*').order('supplier_sku_code')); draw(); } catch (e) { toast(errText(e), true); }
     });
+  };
+  $('#kNew').onclick = () => {
+    showModal('<h3>Add SKU</h3>' +
+      '<div class="row2"><div class="field"><label>US Foods SKU (product number)</label><input id="nCode"></div><div class="field"><label>Pack as invoiced (optional)</label><input id="nPack" maxlength="60"></div></div>' +
+      '<div class="row2"><div class="field"><label>Matches item</label><select id="nItem"><option value="">(choose item)</option>' + items.map(i => '<option value="' + i.item_id + '">' + esc(i.item_name) + ' (' + esc(i.unit_of_measure) + ')</option>').join('') + '</select></div>' +
+      '<div class="field"><label>Item units per pack</label><input id="nUnits" type="number" step="0.01"></div></div>' +
+      '<div class="row2"><div class="field"><label>Last price (optional)</label><input id="nCost" type="number" step="0.01"></div></div>' +
+      '<div class="actions"><button class="btn ghost" id="nCancel">Cancel</button><button class="btn" id="nSave">Add SKU</button></div>');
+    $('#nCancel').onclick = hideModal;
+    $('#nSave').onclick = async () => {
+      const code = $('#nCode').value.trim(), item = Number($('#nItem').value), units = num($('#nUnits').value);
+      if (!code || !item || !units || units <= 0) return toast('Enter the SKU, choose an item and a conversion above zero.', true);
+      try {
+        await q(sb.rpc('confirm_sku', {p_sku_code: code, p_item_id: item, p_units_per_pack: units, p_last_unit_cost: num($('#nCost').value), p_pack_description: $('#nPack').value.trim() || null}));
+        hideModal(); toast('Added ' + code + '.');
+        skuRows = await q(sb.from('supplier_sku').select('*').order('supplier_sku_code')); draw();
+      } catch (e) { toast(errText(e), true); }
+    };
   };
   $('#kF').onchange = e => { skuFilter = e.target.value; draw(); };
   $('#kQ').oninput = draw;
