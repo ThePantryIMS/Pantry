@@ -291,7 +291,6 @@ async function viewDashboard(){
   const total = reorder.reduce((s, r) => s + (Number(r.est_cost) || 0), 0);
   const nonzero = items.filter(i => i.is_active && Number(i.quantity_on_hand) !== 0).length;
   v.innerHTML =
-    (has('manager') ? '<button type="button" class="easy-btn" id="easyBtn" aria-label="Import CSV: go to the Import screen"><span class="easy-title">Import CSV</span><span class="easy-sub">Import sales and deliveries</span></button>' : '') +
     (nonzero === 0 ? '<div class="note warn">Every item is at 0. Stock only becomes real after an opening count: go to <b>Log</b> and do a count first. Alerts also stay quiet until par levels are set (Inventory tab).</div>' : '') +
     '<div class="grid">' +
       '<div class="tile ' + (low.length ? 'warn' : '') + '"><div class="n">' + low.length + '</div><div class="l">Low stock items</div></div>' +
@@ -299,6 +298,7 @@ async function viewDashboard(){
       '<div class="tile ' + (unm.length ? 'warn' : '') + '"><div class="n">' + unm.length + '</div><div class="l">Unmatched SKUs</div></div>' +
       (drift == null ? '' : '<div class="tile ' + (drift.length ? 'bad' : '') + '"><div class="n">' + (drift.length ? drift.length : 'OK') + '</div><div class="l">Ledger drift</div></div>') +
     '</div>' +
+    (has('manager') ? '<button type="button" class="easy-btn" id="easyBtn" aria-label="Import CSV: go to the Import screen"><span class="easy-title">Import CSV</span><span class="easy-sub">Import sales and deliveries</span></button>' : '') +
     '<div class="card"><h2>Reorder suggestions</h2><p class="sub">Items at or under par, rounded up to whole packs of the cheapest matched SKU. Estimated total ' + money(total) + '.</p>' +
       table([ 'Item', {t:'On hand', n:1}, {t:'Par', n:1}, 'SKU', 'Pack', {t:'Packs to order', n:1}, {t:'Est. cost', n:1} ],
         reorder.map(r => '<tr><td>' + esc(r.item_name) + '</td><td class="tn">' + fmt(r.quantity_on_hand) + ' ' + esc(r.unit_of_measure) + '</td><td class="tn">' + fmt(r.par_level) + '</td><td class="mono">' + esc(r.supplier_sku_code || 'no matched SKU') + '</td><td>' + esc(r.pack_description || '') + '</td><td class="tn">' + (r.packs_to_order == null ? '—' : r.packs_to_order) + '</td><td class="tn">' + money(r.est_cost) + '</td></tr>'),
