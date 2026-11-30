@@ -116,12 +116,17 @@ select pg_temp.fails(:M, format('insert into public.recipe_ingredient (recipe_id
 \i supabase/apply_mapping_suggestions.sql
 select pg_temp.ok((select count(*) from public.supplier_sku where item_id is not null) = 31, 'apply_mapping_suggestions confirms exactly the 31 convertible SKUs');
 select pg_temp.ok((select count(*) from public.v_unmatched_items) = 41, 'unmatched queue: 41 SKUs left (10 need a measurement, 31 not in any recipe)');
+\i supabase/migrations/0003_discard_unmatched_skus.sql
+select pg_temp.ok((select count(*) from public.supplier_sku where item_id is null) = 0 and (select count(*) from public.v_unmatched_items) = 0, '0003: every unmatched SKU is deleted');
+select pg_temp.ok((select count(*) from public.supplier_sku) = 31, '0003: the 31 matched SKUs are untouched');
 select pg_temp.ok((select units_per_pack from public.supplier_sku where supplier_sku_code = '9633650') = 150, 'sourdough: 150 slices per case');
 select pg_temp.ok((select units_per_pack from public.supplier_sku where supplier_sku_code = '2565976') = 16, 'catch-weight turkey: 16 oz per lb');
 select pg_temp.run(:M, format('select public.confirm_sku(''4332003'', %s, 400)', pg_temp.iid('Onion (fresh)')));
 select pg_temp.ok((select item_id from public.supplier_sku where supplier_sku_code = '4332003') = pg_temp.iid('Onion (fresh)'), 'manager can confirm a SKU by hand (confirm_sku)');
 select pg_temp.run(:M, format('select public.confirm_sku(''4332003'', %s, 800)', pg_temp.iid('Onion (fresh)')));   -- put it back to a sane value
-select pg_temp.fails(:M, 'select public.confirm_sku(''nope'', 1, 1)', 'confirm_sku rejects an unknown SKU', 'not found');
+select pg_temp.ok((select units_per_pack from public.supplier_sku where supplier_sku_code = '4332003') = 800, 'confirm_sku creates a SKU that was deleted, already matched');
+select pg_temp.ok((select count(*) from public.supplier_sku where item_id is null) = 0, 'no unmatched row is ever created by confirm_sku');
+select pg_temp.fails(:M, 'select public.confirm_sku(''nope'', 999999, 1)', 'confirm_sku rejects an unknown item', 'not found');
 select pg_temp.fails(:S, 'select public.confirm_sku(''4332003'', 1, 1)', 'staff cannot confirm SKUs', 'needs manager');
 select pg_temp.run(:A, 'select public.set_user(''a0000000-0000-4000-8000-000000000004'', ''staff'', true, ''New Hire'')');
 select pg_temp.ok((select is_active and full_name = 'New Hire' from public.user_account where email = 'newbie@t'), 'admin activates a new account');
@@ -137,10 +142,10 @@ select pg_temp.ok(pg_temp.oh('Turkey') = 232, 'delivery: catch-weight 14.5 lb x 
 select pg_temp.ok(pg_temp.oh('Oil') = 512, 'delivery: 1 case oil = 512 oz');
 select pg_temp.ok(pg_temp.oh('Pickles') = 0, 'delivery: an unmatched SKU (pickles) moves no stock');
 select pg_temp.ok(pg_temp.oh('Annie''s Bakery Sourdough') = 0, 'delivery: 0 shipped = 0 stock (short shipment)');
-select pg_temp.ok((:'d'::jsonb -> 'new_skus') = '["9999999"]', 'delivery: a brand-new SKU is added to the catalog');
+select pg_temp.ok((select count(*) from public.supplier_sku where supplier_sku_code in ('9999999', '6199833')) = 0, 'delivery: an unmatched or brand-new SKU is not stored');
 select pg_temp.ok((:'d'::jsonb -> 'unmatched') = '["6199833", "9999999"]', 'delivery: Unmatched Item Notice lists the SKUs that did nothing');
 select pg_temp.ok((select last_unit_cost from public.supplier_sku where supplier_sku_code = '2565976') = 7.85, 'delivery: last_unit_cost updated from the invoice');
-select pg_temp.ok((select count(*) from public.v_unmatched_items where supplier_sku_code = '9999999') = 1, 'new SKU shows in v_unmatched_items');
+select pg_temp.ok((select count(*) from public.v_unmatched_items) = 0, 'v_unmatched_items stays empty after a delivery');
 select pg_temp.ok((pg_temp.call(:M, format('select public.record_delivery(%L, %L)', 'inv-test-1', :'DEL')) ->> 'status') = 'already_applied' and pg_temp.oh('Ciabatta Roll') = 70, 'delivery: re-importing the same file changes nothing');
 select pg_temp.fails(:M, 'select public.record_delivery('''', ''[]'')', 'delivery: source_file is required', 'source_file is required');
 select pg_temp.fails(:M, 'select public.record_delivery(''x'', ''[{"sku":"1000419","qty":-1}]'')', 'delivery: negative quantity rejected', 'negative');
