@@ -106,6 +106,10 @@
   .easy-btn .easy-title::after{content:' \2192';}
   .easy-btn .easy-title{font-family:'Archivo Black',Impact,sans-serif;font-size:clamp(22px,4vw,40px);letter-spacing:.06em;text-transform:uppercase;line-height:1.1;}
   .easy-btn .easy-sub{font-size:clamp(12px,1.6vw,16px);opacity:.9;}
+  /* Wide screens: sit in the blank space left of the page, stay in view while scrolling (placed by script) */
+  .easy-btn.easy-side{position:fixed;left:16px;margin:0;z-index:20;}
+  .easy-btn.easy-side .easy-title{font-size:clamp(20px,1.8vw,28px);}
+  .easy-btn.easy-side .easy-sub{font-size:clamp(12px,1vw,14px);}
 </style>
 </head>
 <body>
@@ -316,11 +320,25 @@ async function viewDashboard(){
   }
 }
 
-/* Make the Easy button cover 15% of the viewport area: height = 0.15 * viewport area / button width. */
+/* Place and size the Import CSV button, aiming for 15% of the viewport area (height = area / width).
+   Wide screen: it goes in the blank space left of the page, as tall as fits (clear of the assistant button).
+   Narrow screen (no blank space): it sits under the stat tiles at full width. */
 function sizeEasyBtn(){
   const b = $('#easyBtn'); if (!b) return;
-  const w = b.getBoundingClientRect().width || 1;
-  b.style.height = Math.max(96, Math.round(0.15 * window.innerWidth * window.innerHeight / w)) + 'px';
+  b.classList.remove('easy-side'); b.style.cssText = '';
+  const area = 0.15 * window.innerWidth * window.innerHeight;
+  const main = $('main'), tabs = $('#tabs');
+  const gutter = main.getBoundingClientRect().left + parseFloat(getComputedStyle(main).paddingLeft || 0);
+  if (gutter >= 200) {
+    const w = Math.round(gutter - 32), top = Math.round((tabs ? tabs.offsetTop + tabs.offsetHeight : 0) + 22);
+    const avail = window.innerHeight - top - 92;   // leaves room for the assistant button at the bottom left
+    b.classList.add('easy-side');
+    b.style.top = top + 'px'; b.style.width = w + 'px';
+    b.style.height = Math.max(140, Math.min(avail, Math.round(area / w))) + 'px';
+  } else {
+    const w = b.getBoundingClientRect().width || 1;
+    b.style.height = Math.max(96, Math.round(area / w)) + 'px';
+  }
 }
 window.addEventListener('resize', sizeEasyBtn);
 
